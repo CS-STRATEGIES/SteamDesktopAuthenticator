@@ -32,8 +32,18 @@ namespace Steam_Desktop_Authenticator
         {
             if (startRequested) throw new InvalidOperationException("The SMS challenge was already requested.");
             startRequested = true;
-            var reply = await SendAsync("RemoveAuthenticatorViaChallengeStart",
-                new CTwoFactor_RemoveAuthenticatorViaChallengeStart_Request());
+            TransferReply reply;
+            try
+            {
+                reply = await SendAsync("RemoveAuthenticatorViaChallengeStart",
+                    new CTwoFactor_RemoveAuthenticatorViaChallengeStart_Request());
+            }
+            catch (Exception error)
+            {
+                // Une exception HttpClient peut contenir l'URL et son jeton. Ne garder
+                // que sa categorie, jamais le message brut ni l'exception interne.
+                throw new SmsChallengeException(error);
+            }
             RequireSuccess(reply);
             started = true;
             // Steam peut omettre success dans Start. x-eresult fait autorite.
@@ -148,5 +158,22 @@ namespace Steam_Desktop_Authenticator
     internal sealed class InvalidSmsCodeException : Exception
     {
         internal InvalidSmsCodeException() : base("Steam rejected the SMS code. Check the code and try again.") { }
+    }
+
+    internal sealed class SmsChallengeException : InvalidOperationException
+    {
+        internal SmsChallengeException(Exception error) : base(
+            "The Steam SMS challenge could not be completed (" + SafeReason(error) + ").\n" +
+            "SDA has not submitted an SMS code or requested an authenticator replacement. " +
+            "The SMS request may have reached Steam. Keep Steam Guard enabled on your phone.\n" +
+            "The encrypted backup contains the saved session, not a replacement authenticator. " +
+            "Check the reported error before starting a new transfer.") { }
+
+        private static string SafeReason(Exception error) => error switch
+        {
+            HttpRequestException network => "network error: " + network.HttpRequestError,
+            OperationCanceledException => "timeout or cancellation",
+            _ => "local error: " + error.GetType().Name + ", code: 0x" + error.HResult.ToString("X8", CultureInfo.InvariantCulture)
+        };
     }
 }

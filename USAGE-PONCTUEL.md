@@ -62,6 +62,14 @@ passe par PBKDF2-SHA256 (600 000 iterations). La reponse de Steam y est enregist
 avant interpretation et avant ecriture du maFile. Le format des maFiles conserve
 le chiffrement historique de SDA pour compatibilite.
 
+- Si la demande du challenge SMS echoue avant la saisie du code, SDA affiche une
+  categorie reseau, un delai depasse, ou le type et le code de l'erreur locale.
+  Aucun message technique brut contenant potentiellement un jeton n'est affiche.
+  La demande de SMS a pu atteindre Steam, mais SDA n'a pas demande le remplacement
+  de l'authentificateur. La sauvegarde contient alors la session, sans reponse de
+  remplacement : **Recover saved transfer** ne peut pas en tirer de nouveaux
+  secrets. Garder Steam Guard actif sur le telephone et examiner l'erreur avant
+  de lancer manuellement une nouvelle tentative.
 - Si l'ecriture de la reponse echoue, garder la fenetre ouverte et choisir un
   autre emplacement. Le programme conserve la reponse en memoire sans la renvoyer.
 - Si la reponse a ete sauvegardee mais que le maFile ou le manifest n'a pas pu etre
@@ -93,8 +101,9 @@ le chiffrement historique de SDA pour compatibilite.
   les reglages sont preserves. Un compte encore lisible ne peut pas etre remplace.
   Une erreur d'acces disque, un autre compte illisible ou l'annulation de la
   confirmation bloque la restauration sans modifier l'index actif.
-- Apres une coupure reseau, Steam peut avoir termine l'operation sans que SDA ait
-  recu les nouveaux secrets. Une sauvegarde sans reponse ne peut pas les recreer.
+- Apres une coupure reseau pendant la soumission du code SMS, Steam peut avoir
+  termine l'operation sans que SDA ait recu les nouveaux secrets. Une sauvegarde
+  sans reponse ne peut pas les recreer.
   Verifier le compte avec Steam ou son assistance avant toute nouvelle tentative.
   Aucun renvoi automatique ni suppression de secours n'est effectue.
 - Un refus SMS explicite permet de corriger la saisie. Ne pas multiplier les
@@ -166,6 +175,8 @@ nouveau les secrets : ne pas supposer que ceux d'EzSteam resteront valides.
 - Controles hors ligne avec des donnees fictives : codes Steam Guard, import,
   compatibilite du chiffrement, construction des formulaires, protocole de transfert,
   refus SMS, perte reseau, reponses incompletes, sauvegarde et recuperation.
+- Diagnostic expurge des erreurs du challenge SMS : DNS, TLS, delai et erreur
+  locale, sans seconde demande ni finalisation apres un echec.
 - Non-regression : reconnexion entre dechiffrement et rechiffrement, recuperation
   avec index absent ou invalide, preservation des autres comptes, annulation,
   mauvais mot de passe et echec d'ecriture suivi d'une nouvelle recuperation locale.

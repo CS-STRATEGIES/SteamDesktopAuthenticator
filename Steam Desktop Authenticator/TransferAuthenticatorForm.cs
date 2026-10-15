@@ -169,9 +169,13 @@ namespace Steam_Desktop_Authenticator
                 var message = ex is InvalidOperationException ? ex.Message : "The transfer could not be completed locally.";
                 if (finalRequestAttempted)
                     message += "\nSteam may already have replaced the authenticator. Do not submit another transfer automatically. Use Recover saved transfer if a response was saved; otherwise check the account in Steam or contact Steam Support.";
-                if (backup != null) message += "\nEncrypted recovery backup: " + backup.FilePath;
+                if (backup != null) message += (ex is SmsChallengeException
+                    ? "\nEncrypted pre-transfer backup (no replacement response): "
+                    : "\nEncrypted recovery backup: ") + backup.FilePath;
                 MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                status.Text = "Transfer stopped. Read the recovery instructions before trying again.";
+                status.Text = ex is SmsChallengeException
+                    ? "SMS challenge stopped. No SMS code was submitted."
+                    : "Transfer stopped. Read the recovery instructions before trying again.";
             }
             finally
             {

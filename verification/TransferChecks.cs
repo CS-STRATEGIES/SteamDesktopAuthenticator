@@ -113,6 +113,37 @@ internal static class TransferChecks
         await Throws<InvalidOperationException>(() => noStart.StartAsync(), "Refus de demarrage pris en compte");
         await Throws<InvalidOperationException>(() => noStart.FinishAsync("12345", _ => { }), "Refus de demarrage empeche la finalisation");
 
+        foreach (var failure in new Exception[]
+        {
+            new HttpRequestException(HttpRequestError.NameResolutionError, "offline-secret-must-not-appear"),
+            new HttpRequestException(HttpRequestError.SecureConnectionError, "offline-secret-must-not-appear"),
+            new TaskCanceledException("offline-secret-must-not-appear"),
+            new IOException("offline-secret-must-not-appear")
+        })
+        {
+            using var failedChallenge = new FakeSteam();
+            failedChallenge.Replies.Enqueue(() => throw failure);
+            using var failedChallengeHttp = new HttpClient(failedChallenge);
+            var challenge = new AuthenticatorTransfer(failedChallengeHttp, Session);
+            Exception reported = null;
+            try { await challenge.StartAsync(); }
+            catch (Exception error) { reported = error; }
+            Check(reported is InvalidOperationException && reported.Message.Contains("SMS challenge"),
+                "Erreur du challenge expliquee a l'interface au lieu du message local generique");
+            Check(reported.Message.Contains("has not submitted an SMS code") &&
+                !reported.ToString().Contains("offline-secret-must-not-appear") && reported.InnerException == null,
+                "Diagnostic avant SMS explicite sans message brut ni exception interne sensible");
+            if (failure is HttpRequestException network)
+                Check(reported.Message.Contains(network.HttpRequestError.ToString()), "Categorie reseau conservee sans URL ni jeton");
+            if (failure is TaskCanceledException)
+                Check(reported.Message.Contains("timeout or cancellation"), "Delai du challenge identifiable sans detail sensible");
+            if (failure is IOException)
+                Check(reported.Message.Contains("IOException"), "Erreur locale inattendue identifiable sans chemin sensible");
+            await Throws<InvalidOperationException>(() => challenge.StartAsync(), "Pas de repetition automatique du challenge echoue");
+            await Throws<InvalidOperationException>(() => challenge.FinishAsync("12345", _ => { }), "Pas de finalisation apres un challenge incertain");
+            Check(failedChallenge.Paths.Count == 1, "Un seul appel Start, aucun Continue ni repli apres l'echec du challenge");
+        }
+
         using var disk = new FakeSteam();
         disk.Replies.Enqueue(() => Response(Array.Empty<byte>()));
         disk.Replies.Enqueue(() => Response(Serialize(TokenResponse())));

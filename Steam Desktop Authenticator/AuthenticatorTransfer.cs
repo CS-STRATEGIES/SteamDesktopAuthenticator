@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -40,7 +41,7 @@ namespace Steam_Desktop_Authenticator
             }
             catch (Exception error)
             {
-                // Une exception HttpClient peut contenir l'URL et son jeton. Ne garder
+                // Une exception HttpClient peut contenir des donnees sensibles. Ne garder
                 // que sa categorie, jamais le message brut ni l'exception interne.
                 throw new SmsChallengeException(error);
             }
@@ -121,14 +122,17 @@ namespace Steam_Desktop_Authenticator
         {
             using var buffer = new MemoryStream();
             Serializer.Serialize(buffer, payload);
-            // Meme transport que les clients mobiles. Ne jamais journaliser l'URL,
-            // les en-tetes, le corps ou les exceptions HttpClient (jeton dans l'URL).
-            var url = "https://api.steampowered.com/ITwoFactorService/" + method +
-                "/v1/?access_token=" + Uri.EscapeDataString(session.AccessToken);
+            // Transport URL-encode de SteamKit : le multipart .NET provoque une
+            // reponse interrompue sur QueryTime, meme sans compte ni jeton.
+            // Ne jamais journaliser les en-tetes, le corps ou une exception brute.
+            var url = "https://api.steampowered.com/ITwoFactorService/" + method + "/v1/";
             using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            var form = new MultipartFormDataContent();
-            form.Add(new StringContent(Convert.ToBase64String(buffer.ToArray())), "input_protobuf_encoded");
-            request.Content = form;
+            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["input_protobuf_encoded"] = Convert.ToBase64String(buffer.ToArray()),
+                ["format"] = "protobuf_raw",
+                ["access_token"] = session.AccessToken
+            });
             using var response = await http.SendAsync(request);
             var bytes = await response.Content.ReadAsByteArrayAsync();
             int result = 0;

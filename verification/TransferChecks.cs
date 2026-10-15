@@ -22,7 +22,7 @@ internal static class TransferChecks
     private static int checks;
     private static readonly SessionData Session = new SessionData
     {
-        SteamID = SteamId, AccessToken = "offline-access-token", RefreshToken = "offline-refresh-token"
+        SteamID = SteamId, AccessToken = "offline-access-token+/=& ?", RefreshToken = "offline-refresh-token"
     };
 
     internal static int Run()
@@ -55,6 +55,7 @@ internal static class TransferChecks
             "/ITwoFactorService/RemoveAuthenticatorViaChallengeStart/v1/",
             "/ITwoFactorService/RemoveAuthenticatorViaChallengeContinue/v1/"
         }), "Parcours sans suppression ni ajout d'authentificateur");
+        Check(handler.Payloads[0].Length == 0, "Champ protobuf vide du challenge conserve dans le formulaire");
         var request = Deserialize<CTwoFactor_RemoveAuthenticatorViaChallengeContinue_Request>(handler.Payloads[1]);
         Check(request.generate_new_token && request.version == 2 && request.sms_code == "12345", "Remplacement demande explicitement, version 2");
         Check(Convert.ToHexString(handler.Payloads[1]) == "0A05313233343510011802", "Octets de requete conformes au schema Steam");
@@ -74,7 +75,7 @@ internal static class TransferChecks
 
         using var lost = new FakeSteam();
         lost.Replies.Enqueue(() => Response(Array.Empty<byte>()));
-        lost.Replies.Enqueue(() => throw new HttpRequestException("offline network failure"));
+        lost.Replies.Enqueue(() => throw new HttpRequestException(HttpRequestError.ResponseEnded, "offline network failure"));
         using var lostHttp = new HttpClient(lost);
         var uncertain = new AuthenticatorTransfer(lostHttp, Session);
         await uncertain.StartAsync();
@@ -117,6 +118,7 @@ internal static class TransferChecks
         {
             new HttpRequestException(HttpRequestError.NameResolutionError, "offline-secret-must-not-appear"),
             new HttpRequestException(HttpRequestError.SecureConnectionError, "offline-secret-must-not-appear"),
+            new HttpRequestException(HttpRequestError.ResponseEnded, "offline-secret-must-not-appear"),
             new TaskCanceledException("offline-secret-must-not-appear"),
             new IOException("offline-secret-must-not-appear")
         })
@@ -268,10 +270,19 @@ internal static class TransferChecks
             Check(request.RequestUri.Scheme == "https" && request.RequestUri.Host == "api.steampowered.com" && request.Method == HttpMethod.Post,
                 "Appel POST uniquement vers Steam en HTTPS");
             Paths.Add(request.RequestUri.AbsolutePath);
-            var content = (MultipartFormDataContent)request.Content;
-            var part = content.Single();
-            Check(part.Headers.ContentDisposition.Name.Trim('"') == "input_protobuf_encoded", "Corps protobuf attendu par Steam");
-            Payloads.Add(Convert.FromBase64String(await part.ReadAsStringAsync(cancellationToken)));
+            Check(request.Content.Headers.ContentType.MediaType == "application/x-www-form-urlencoded",
+                "Formulaire URL-encode compatible avec le transport SteamKit");
+            var bytes = await request.Content.ReadAsByteArrayAsync(cancellationToken);
+            var fields = Encoding.UTF8.GetString(bytes).Split('&').Select(field => field.Split('=', 2))
+                .ToDictionary(field => Uri.UnescapeDataString(field[0].Replace('+', ' ')),
+                    field => Uri.UnescapeDataString(field[1].Replace('+', ' ')));
+            Check(fields.Count == 3 && fields["format"] == "protobuf_raw" && fields["access_token"] == Session.AccessToken,
+                "Format protobuf explicite et jeton special preserve par encodage");
+            Check(request.RequestUri.Query.Length == 0 && request.Headers.Authorization == null &&
+                !request.Headers.Contains("Cookie"), "Aucun jeton dans l'URL ni cookie d'authentification");
+            Check(request.Content.Headers.ContentLength == bytes.Length && request.Headers.TransferEncodingChunked != true,
+                "Longueur du formulaire exacte et aucun transfert par blocs");
+            Payloads.Add(Convert.FromBase64String(fields["input_protobuf_encoded"]));
             return Replies.Dequeue()();
         }
     }

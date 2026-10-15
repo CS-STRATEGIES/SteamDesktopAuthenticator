@@ -53,6 +53,11 @@ Le transfert utilise `ITwoFactorService/RemoveAuthenticatorViaChallengeStart`, p
 `RemoveAuthenticatorViaChallengeContinue` avec `generate_new_token=true` et
 `version=2`. Malgre le nom de ces methodes, ce parcours demande un remplacement ;
 il n'appelle jamais `RemoveAuthenticator`, `AddAuthenticator` ou leur finalisation.
+Les deux requetes utilisent le formulaire URL-encode de SteamKit avec le format
+`protobuf_raw` explicite. Le jeton de session reste dans le corps POST, sans cookie.
+Le 15/10/2026, une comparaison sans compte sur l'endpoint public `QueryTime` a
+reproduit `ResponseEnded` avec le multipart .NET et obtenu HTTP 200 avec ce format.
+Ce controle public ne remplace pas la validation du transfert authentifie.
 
 ### Sauvegarde et interruption
 
@@ -177,6 +182,8 @@ nouveau les secrets : ne pas supposer que ceux d'EzSteam resteront valides.
   refus SMS, perte reseau, reponses incompletes, sauvegarde et recuperation.
 - Diagnostic expurge des erreurs du challenge SMS : DNS, TLS, delai et erreur
   locale, sans seconde demande ni finalisation apres un echec.
+- Encodage du transport HTTP : protobuf vide/non vide, longueur du formulaire,
+  caracteres reserves du jeton, absence de jeton dans l'URL et de cookie.
 - Non-regression : reconnexion entre dechiffrement et rechiffrement, recuperation
   avec index absent ou invalide, preservation des autres comptes, annulation,
   mauvais mot de passe et echec d'ecriture suivi d'une nouvelle recuperation locale.

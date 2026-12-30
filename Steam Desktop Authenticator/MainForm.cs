@@ -184,7 +184,7 @@ namespace Steam_Desktop_Authenticator
                 string action = newPassKey == null ? "remove" : "change";
                 if (!manifest.ChangeEncryptionKey(curPassKey, newPassKey))
                 {
-                    MessageBox.Show("Unable to " + action + " passkey.");
+                    MessageBox.Show("Unable to " + action + " passkey." + manifest.MissingFileHint);
                 }
                 else
                 {

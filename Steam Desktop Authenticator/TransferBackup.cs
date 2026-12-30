@@ -106,11 +106,13 @@ namespace Steam_Desktop_Authenticator
 
         internal static void SaveAccount(string directory, Manifest manifest, SteamGuardAccount account, string passphrase)
         {
-            if (manifest.Entries.Any(e => e.SteamID == account.Session.SteamID))
+            var steamId = account.Session.SteamID;
+            if (manifest.Entries.Any(e => e.SteamID == steamId && HasAccountFile(directory, e)))
                 throw new InvalidOperationException("This account already exists in SDA. No file was overwritten.");
-            if (!manifest.Encrypted && manifest.Entries.Count != 0)
+            if (!manifest.Encrypted && manifest.Entries.Any(e => e.SteamID != steamId))
                 throw new InvalidOperationException("Enable encryption for existing accounts before importing this transfer.");
-            SaveAccountCore(directory, manifest, account, passphrase);
+            // Remplacer la reference d'un fichier absent evite un doublon a son retour.
+            SaveAccountCore(directory, manifest, account, passphrase, manifest.Entries.FindIndex(e => e.SteamID == steamId));
         }
 
         internal static bool ValidateRecovery(string directory, Manifest manifest, SteamGuardAccount account, string passphrase)
@@ -120,18 +122,23 @@ namespace Steam_Desktop_Authenticator
             var matching = manifest.Entries.Where(e => e.SteamID == account.Session.SteamID).ToArray();
             if (matching.Length > 1)
                 throw new InvalidOperationException("The account index contains duplicate entries. Restore your complete maFiles backup.");
-            foreach (var entry in manifest.Entries.Where(e => e.SteamID != account.Session.SteamID))
-            {
-                if (!manifest.Encrypted || !CanReadAccount(directory, manifest, entry, passphrase))
-                    throw new InvalidOperationException("The other SDA accounts cannot all be unlocked with this password. Use their current SDA encryption password or restore your complete maFiles backup. No account was changed.");
-            }
+            // Un autre fichier absent n'empeche pas la reprise si au moins un compte
+            // present prouve que le mot de passe est bien celui de l'index.
+            var others = manifest.Entries.Where(e => e.SteamID != account.Session.SteamID).ToArray();
+            var present = others.Where(entry => HasAccountFile(directory, entry)).ToArray();
+            if (others.Length != 0 && (!manifest.Encrypted || present.Length == 0 ||
+                present.Any(entry => !CanReadAccount(directory, manifest, entry, passphrase))))
+                throw new InvalidOperationException("The other SDA accounts cannot all be unlocked with this password. Use their current SDA encryption password or restore your complete maFiles backup. No account was changed.");
             if (matching.Length == 0) return false;
-            if (CanReadAccount(directory, manifest, matching[0], passphrase))
+            if (HasAccountFile(directory, matching[0]) && CanReadAccount(directory, manifest, matching[0], passphrase))
                 throw new InvalidOperationException("This account is already readable in SDA. Recovery will not replace it with a possibly older authenticator.");
             // Le format CBC ne distingue pas toujours corruption et mauvais mot de passe.
             // Le formulaire exige une confirmation avant ce remplacement local reversible.
             return true;
         }
+
+        private static bool HasAccountFile(string directory, Manifest.ManifestEntry entry) =>
+            File.Exists(Path.Combine(directory, entry.Filename));
 
         private static bool CanReadAccount(string directory, Manifest manifest, Manifest.ManifestEntry entry, string passphrase)
         {

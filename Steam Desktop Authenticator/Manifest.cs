@@ -82,7 +82,9 @@ namespace Steam_Desktop_Authenticator
                     string.IsNullOrWhiteSpace(e.Filename) || Path.GetFileName(e.Filename) != e.Filename))
                     throw new ManifestParseException();
                 manifest.DataDirectory = directory;
-                manifest.RecomputeExistingEntries();
+                // Garder aussi les entrees dont le fichier manque : une sauvegarde
+                // ulterieure de l'index ne doit pas oublier un compte absent.
+                if (manifest.Entries.Count == 0) manifest.Encrypted = false;
                 return manifest;
             }
             catch (Exception)
@@ -117,6 +119,16 @@ namespace Steam_Desktop_Authenticator
         }
 
         internal void CompleteRecovery() => NeedsRecovery = false;
+
+        internal bool HasAccountFile(ManifestEntry entry) => File.Exists(Path.Combine(AccountDirectory, entry.Filename));
+
+        // Vrai si d'autres comptes chiffres restent references sans qu'aucun fichier
+        // present ne prouve le mot de passe : ne pas en melanger un second.
+        internal bool CannotVerifyPasskey(ulong savedSteamId = 0) =>
+            Encrypted && !Entries.Any(HasAccountFile) && Entries.Any(entry => entry.SteamID != savedSteamId);
+
+        internal string MissingFileHint => Entries.All(HasAccountFile) ? "" :
+            "\nAn account file listed in maFiles\\manifest.json is missing. Restore it, then try again.";
 
         public static Manifest GenerateNewManifest(bool scanDir = false)
         {
@@ -238,7 +250,7 @@ namespace Steam_Desktop_Authenticator
 
             if (!this.ChangeEncryptionKey(null, newPassKey))
             {
-                MessageBox.Show("Unable to set passkey.");
+                MessageBox.Show("Unable to set passkey." + MissingFileHint);
                 return null;
             }
             else
@@ -259,6 +271,8 @@ namespace Steam_Desktop_Authenticator
             List<SteamAuth.SteamGuardAccount> accounts = new List<SteamAuth.SteamGuardAccount>();
             foreach (var entry in this.Entries)
             {
+                // Un fichier absent ne bloque pas la lecture des autres comptes.
+                if (!HasAccountFile(entry)) continue;
                 string fileText = File.ReadAllText(maDir + entry.Filename);
                 if (this.Encrypted)
                 {
@@ -346,12 +360,13 @@ namespace Steam_Desktop_Authenticator
 
         internal SteamGuardAccount[] GetValidatedAccounts(string passphrase)
         {
-            if (Entries.Select(entry => entry.SteamID).Distinct().Count() != Entries.Count ||
-                Entries.Select(entry => entry.Filename).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Entries.Count)
+            var present = Entries.Where(HasAccountFile).ToArray();
+            if (present.Select(entry => entry.SteamID).Distinct().Count() != present.Length ||
+                present.Select(entry => entry.Filename).Distinct(StringComparer.OrdinalIgnoreCase).Count() != present.Length)
                 throw new InvalidDataException("SDA account entries must be unique.");
             var accounts = GetAllAccounts(passphrase);
-            if (accounts.Length != Entries.Count ||
-                accounts.Where((account, index) => !IsUsableAccount(account, Entries[index].SteamID)).Any())
+            if (accounts.Length != present.Length ||
+                accounts.Where((account, index) => !IsUsableAccount(account, present[index].SteamID)).Any())
                 throw new InvalidDataException("SDA could not unlock complete account data. Use the current encryption password or Recover saved transfer.");
             return accounts;
         }
@@ -395,6 +410,7 @@ namespace Steam_Desktop_Authenticator
                 if (AccountStorageTransaction.IsPending(AccountDirectory) ||
                     !IsUsableAccount(account, account?.Session?.SteamID ?? 0)) return false;
                 GetValidatedAccounts(passKey);
+                if (encrypt && CannotVerifyPasskey(account.Session.SteamID)) return false;
                 // Ajouter un compte chiffre ne doit pas changer le flag d'anciens
                 // comptes en clair sans les chiffrer eux aussi.
                 if (encrypt && !Encrypted && Entries.Count != 0) return false;
@@ -457,34 +473,15 @@ namespace Steam_Desktop_Authenticator
             }
         }
 
-        private void RecomputeExistingEntries()
-        {
-            List<ManifestEntry> newEntries = new List<ManifestEntry>();
-            string maDir = AccountDirectory + Path.DirectorySeparatorChar;
-
-            foreach (var entry in this.Entries)
-            {
-                string filename = maDir + entry.Filename;
-                if (File.Exists(filename))
-                {
-                    newEntries.Add(entry);
-                }
-            }
-
-            this.Entries = newEntries;
-
-            if (this.Entries.Count == 0)
-            {
-                this.Encrypted = false;
-            }
-        }
-
         public void MoveEntry(int from, int to)
         {
-            if (from < 0 || to < 0 || from > Entries.Count || to > Entries.Count - 1) return;
-            ManifestEntry sel = Entries[from];
-            Entries.RemoveAt(from);
-            Entries.Insert(to, sel);
+            // Les positions recues sont celles des comptes affiches, sans les absents.
+            var present = Entries.Where(HasAccountFile).ToList();
+            if (from < 0 || to < 0 || from > present.Count - 1 || to > present.Count - 1) return;
+            ManifestEntry sel = present[from];
+            int target = Entries.IndexOf(present[to]);
+            Entries.Remove(sel);
+            Entries.Insert(target, sel);
             Save();
         }
 

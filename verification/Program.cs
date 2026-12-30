@@ -83,6 +83,7 @@ internal static class OfflineChecks
         Equal(false, steam.IsConnected, "Initialisation SteamKit sans connexion");
         checks += TransferChecks.Run();
         checks += ManifestChecks.Run();
+        checks += MissingAccountChecks.Run();
         checks += RecoveryChecks.Run();
         checks += StorageWriteChecks.Run();
         checks += EncryptionUiChecks.Run();

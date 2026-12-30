@@ -88,6 +88,13 @@ le chiffrement historique de SDA pour compatibilite.
   les sauvegardes restent intacts. Recuperer chaque autre compte depuis sa propre
   sauvegarde, ou fermer SDA et restaurer une sauvegarde complete de `maFiles`.
   Annuler ou saisir un mauvais mot de passe ne reinitialise pas l'index.
+- Si le fichier d'un compte indexe manque, SDA ouvre les autres comptes et conserve
+  sa reference dans `manifest.json`, avec ses parametres de chiffrement. Remettre le
+  fichier dans `maFiles` puis relancer SDA suffit a retrouver le compte. En attendant,
+  le changement de chiffrement est refuse, car le fichier absent garderait l'ancien
+  mot de passe. Si le fichier est definitivement perdu, fermer SDA, copier
+  `manifest.json`, puis retirer uniquement son entree de `entries`. Reimporter,
+  transferer ou recuperer ce meme compte remplace aussi l'ancienne reference.
 - Si l'index est valide mais qu'un compte ne peut plus etre lu, la recuperation
   reste accessible au demarrage : annuler la saisie du mot de passe puis choisir
   **Yes** pour ouvrir **Recover saved transfer**. Apres un echec de deverrouillage,

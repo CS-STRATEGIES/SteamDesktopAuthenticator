@@ -18,6 +18,10 @@ namespace Steam_Desktop_Authenticator
     {
         private Manifest mManifest;
 
+        // Injections reservees aux controles hors ligne, sans fenetre.
+        internal Func<OpenFileDialog, DialogResult> showFileDialog = dialog => dialog.ShowDialog();
+        internal Func<string, string, MessageBoxButtons, MessageBoxIcon, DialogResult> showSaveResult = MessageBox.Show;
+
         public ImportAccountForm()
         {
             InitializeComponent();
@@ -75,7 +79,7 @@ namespace Steam_Desktop_Authenticator
                 openFileDialog1.Multiselect = false;
 
                 // Call the ShowDialog method to show the dialog box.
-                DialogResult userClickedOK = openFileDialog1.ShowDialog();
+                DialogResult userClickedOK = showFileDialog(openFileDialog1);
 
                 // Process input if the user clicked OK.
                 if (userClickedOK == DialogResult.OK)
@@ -116,8 +120,7 @@ namespace Steam_Desktop_Authenticator
                             }
 
                             // Save account
-                            mManifest.SaveAccount(maFile, false);
-                            MessageBox.Show("Account Imported!", "Account Import", MessageBoxButtons.OK);
+                            SaveImportedAccount(maFile, "Account Imported!");
                             #endregion
                         }
                         else
@@ -215,8 +218,7 @@ namespace Steam_Desktop_Authenticator
                                             }
 
                                             // Save account
-                                            mManifest.SaveAccount(maFile, false);
-                                            MessageBox.Show("Account Imported!\nYour Account in now Decrypted!", "Account Import", MessageBoxButtons.OK);
+                                            SaveImportedAccount(maFile, "Account Imported!\nYour Account in now Decrypted!");
                                         }
                                     }
                                     else
@@ -261,6 +263,16 @@ namespace Steam_Desktop_Authenticator
                 }
             }
             #endregion // Continue End
+        }
+
+        // SaveAccount signale un refus ou un echec d'ecriture par false, sans exception.
+        // Le fichier choisi reste alors la source a reimporter.
+        private void SaveImportedAccount(SteamGuardAccount account, string successMessage)
+        {
+            if (mManifest.SaveAccount(account, false))
+                showSaveResult(successMessage, "Account Import", MessageBoxButtons.OK, MessageBoxIcon.None);
+            else
+                showSaveResult("SDA could not save this account.\nImport Failed.\n\nThe selected maFile may be incomplete, or a file in the maFiles folder may be locked or unreadable. Keep the selected maFile and try again.", "Account Import", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void btnCancel_Click(object sender, EventArgs e)

@@ -79,6 +79,7 @@ internal static class OfflineChecks
         Equal(DesignerSerializationVisibility.Hidden,
             ((DesignerSerializationVisibilityAttribute)TypeDescriptor.GetProperties(popup)["Account"].Attributes[typeof(DesignerSerializationVisibilityAttribute)]).Visibility,
             "Secrets exclus de la serialisation du designer");
+        checks += ImportChecks.Run();
         var steam = new SteamClient();
         Equal(false, steam.IsConnected, "Initialisation SteamKit sans connexion");
         checks += TransferChecks.Run();

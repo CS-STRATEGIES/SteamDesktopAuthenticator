@@ -86,6 +86,7 @@ internal static class OfflineChecks
         checks += RecoveryChecks.Run();
         checks += StorageWriteChecks.Run();
         checks += EncryptionUiChecks.Run();
+        checks += DeactivationChecks.Run();
         Console.WriteLine($"{checks} verifications hors ligne reussies.");
     }
 

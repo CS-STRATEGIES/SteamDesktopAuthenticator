@@ -28,6 +28,7 @@ internal static class MissingAccountChecks
                 ReplaceMissingAccount(Path.Combine(root, "replace-" + kind), password, kind);
             }
             RefuseUnverifiablePassword(Path.Combine(root, "unverifiable"));
+            RefuseDuplicateReference(Path.Combine(root, "duplicate"));
             RecoverMissingAccount(Path.Combine(root, "recover"));
             TransferMissingAccount(Path.Combine(root, "transfer"));
             return checks;
@@ -106,6 +107,16 @@ internal static class MissingAccountChecks
         manifest = Manifest.LoadFromDirectory(directory);
         Check(manifest.Entries.Count == 2 && Names(manifest.GetValidatedAccounts(password)) == "0,1",
             "Ancienne reference remplacee sans doublon (" + kind + ")");
+    }
+
+    private static void RefuseDuplicateReference(string directory)
+    {
+        var fixture = CreateFixture(directory, null, 2);
+        Hide(fixture, 0);
+        var manifest = Manifest.LoadFromDirectory(directory);
+        manifest.Entries[0].SteamID = manifest.Entries[1].SteamID;
+        Check(!manifest.SaveAccount(Account(1), false) && !File.Exists(fixture.Path(0)) && Index(directory) == fixture.Index,
+            "Refus du doublon avant de recreer un fichier absent pour un compte deja present");
     }
 
     private static void RefuseUnverifiablePassword(string directory)

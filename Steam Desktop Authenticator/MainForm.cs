@@ -620,6 +620,12 @@ namespace Steam_Desktop_Authenticator
                 try
                 {
                     var accounts = manifest.GetValidatedAccounts(passKey);
+                    if (accounts.Length == 0 && manifest.CannotVerifyPasskey())
+                    {
+                        passKey = null;
+                        MessageBox.Show(this, "No listed account files were found. SDA cannot verify your password. Restore the missing files, then reopen SDA.",
+                            "Steam Desktop Authenticator", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                     allAccounts = accounts;
                     return true;
                 }

@@ -211,7 +211,7 @@ namespace Steam_Desktop_Authenticator
             //Save the file immediately; losing this would be bad.
             if (!manifest.SaveAccount(linker.LinkedAccount, passKey != null, passKey))
             {
-                manifest.RemoveAccount(linker.LinkedAccount);
+                // SaveAccount a refuse la transaction. Conserver toute entree anterieure.
                 MessageBox.Show("Unable to save mobile authenticator file. The mobile authenticator has not been linked.");
                 this.Close();
                 return;

@@ -361,8 +361,8 @@ namespace Steam_Desktop_Authenticator
         internal SteamGuardAccount[] GetValidatedAccounts(string passphrase)
         {
             var present = Entries.Where(HasAccountFile).ToArray();
-            if (present.Select(entry => entry.SteamID).Distinct().Count() != present.Length ||
-                present.Select(entry => entry.Filename).Distinct(StringComparer.OrdinalIgnoreCase).Count() != present.Length)
+            if (Entries.Select(entry => entry.SteamID).Distinct().Count() != Entries.Count ||
+                Entries.Select(entry => entry.Filename).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Entries.Count)
                 throw new InvalidDataException("SDA account entries must be unique.");
             var accounts = GetAllAccounts(passphrase);
             if (accounts.Length != present.Length ||

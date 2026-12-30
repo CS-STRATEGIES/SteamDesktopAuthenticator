@@ -9,6 +9,7 @@ using Newtonsoft.Json;
 using System.Threading;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Steam_Desktop_Authenticator
 {
@@ -183,7 +184,7 @@ namespace Steam_Desktop_Authenticator
                 string action = newPassKey == null ? "remove" : "change";
                 if (!manifest.ChangeEncryptionKey(curPassKey, newPassKey))
                 {
-                    MessageBox.Show("Unable to " + action + " passkey.");
+                    MessageBox.Show("Unable to " + action + " passkey." + manifest.MissingFileHint);
                 }
                 else
                 {
@@ -265,21 +266,24 @@ namespace Steam_Desktop_Authenticator
 
         private async void menuDeactivateAuthenticator_Click(object sender, EventArgs e)
         {
-            if (currentAccount == null) return;
+            // La selection peut changer pendant les echanges avec Steam : viser
+            // jusqu'au bout le compte choisi au depart.
+            SteamGuardAccount account = currentAccount;
+            if (account == null) return;
 
             // Check for a valid refresh token first
-            if (currentAccount.Session.IsRefreshTokenExpired())
+            if (account.Session.IsRefreshTokenExpired())
             {
                 MessageBox.Show("Your session has expired. Use the login again button under the selected account menu.", "Deactivate Authenticator", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
             // Check for a valid access token, refresh it if needed
-            if (currentAccount.Session.IsAccessTokenExpired())
+            if (account.Session.IsAccessTokenExpired())
             {
                 try
                 {
-                    await currentAccount.Session.RefreshAccessToken();
+                    await account.Session.RefreshAccessToken();
                 }
                 catch (Exception ex)
                 {
@@ -288,7 +292,7 @@ namespace Steam_Desktop_Authenticator
                 }
             }
 
-            DialogResult res = MessageBox.Show("Would you like to remove Steam Guard completely?\nYes - Remove Steam Guard completely.\nNo - Switch back to Email authentication.", "Deactivate Authenticator: " + currentAccount.AccountName, MessageBoxButtons.YesNoCancel);
+            DialogResult res = MessageBox.Show("Would you like to remove Steam Guard completely?\nYes - Remove Steam Guard completely.\nNo - Switch back to Email authentication.", "Deactivate Authenticator: " + account.AccountName, MessageBoxButtons.YesNoCancel);
             int scheme = 0;
             if (res == DialogResult.Yes)
             {
@@ -305,8 +309,8 @@ namespace Steam_Desktop_Authenticator
 
             if (scheme != 0)
             {
-                string confCode = currentAccount.GenerateSteamGuardCode();
-                InputForm confirmationDialog = new InputForm(String.Format("Removing Steam Guard from {0}. Enter this confirmation code: {1}", currentAccount.AccountName, confCode));
+                string confCode = account.GenerateSteamGuardCode();
+                InputForm confirmationDialog = new InputForm(String.Format("Removing Steam Guard from {0}. Enter this confirmation code: {1}", account.AccountName, confCode));
                 confirmationDialog.ShowDialog();
 
                 if (confirmationDialog.Canceled)
@@ -321,14 +325,9 @@ namespace Steam_Desktop_Authenticator
                     return;
                 }
 
-                bool success = await currentAccount.DeactivateAuthenticator(scheme);
-                if (success)
-                {
-                    MessageBox.Show(String.Format("Steam Guard {0}. maFile will be deleted after hitting okay. If you need to make a backup, now's the time.", (scheme == 2 ? "removed completely" : "switched to emails")));
-                    this.manifest.RemoveAccount(currentAccount);
-                    this.loadAccountsList();
-                }
-                else
+                bool success = await DeactivateAndRemoveAsync(account, () => account.DeactivateAuthenticator(scheme), () =>
+                    MessageBox.Show(String.Format("Steam Guard {0}. maFile will be deleted after hitting okay. If you need to make a backup, now's the time.", (scheme == 2 ? "removed completely" : "switched to emails"))));
+                if (!success)
                 {
                     MessageBox.Show("Steam Guard failed to deactivate.");
                 }
@@ -337,6 +336,17 @@ namespace Steam_Desktop_Authenticator
             {
                 MessageBox.Show("Steam Guard was not removed. No action was taken.");
             }
+        }
+
+        // Ne jamais relire currentAccount ici : apres l'attente, il peut designer
+        // un autre compte. L'appel a Steam est injecte pour les controles hors ligne.
+        internal async Task<bool> DeactivateAndRemoveAsync(SteamGuardAccount account, Func<Task<bool>> deactivate, Action beforeRemoval)
+        {
+            if (!await deactivate()) return false;
+            beforeRemoval();
+            this.manifest.RemoveAccount(account);
+            this.loadAccountsList();
+            return true;
         }
 
         // Tray menu handlers
@@ -610,6 +620,12 @@ namespace Steam_Desktop_Authenticator
                 try
                 {
                     var accounts = manifest.GetValidatedAccounts(passKey);
+                    if (accounts.Length == 0 && manifest.CannotVerifyPasskey())
+                    {
+                        passKey = null;
+                        MessageBox.Show(this, "No listed account files were found. SDA cannot verify your password. Restore the missing files, then reopen SDA.",
+                            "Steam Desktop Authenticator", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                     allAccounts = accounts;
                     return true;
                 }

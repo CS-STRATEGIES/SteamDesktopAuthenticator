@@ -72,20 +72,23 @@ namespace Steam_Desktop_Authenticator
             recover.Enabled = !value;
         }
 
-        private string RequestPassphrase(Manifest manifest, SteamGuardAccount recoveringAccount = null)
+        private string RequestPassphrase(Manifest manifest, ulong steamId, bool recovering = false)
         {
-            bool recovering = recoveringAccount != null;
-            if (!manifest.Encrypted && manifest.Entries.Any(e => !recovering || e.SteamID != recoveringAccount.Session.SteamID))
+            // L'entree du compte lui-meme ne compte pas : elle sera remplacee.
+            bool otherAccounts = manifest.Entries.Any(e => e.SteamID != steamId);
+            if (!manifest.Encrypted && otherAccounts)
                 throw new InvalidOperationException("Use Setup Encryption on your existing accounts before transferring another account.");
-            var prompt = manifest.Encrypted ? "Enter your current SDA encryption password." :
+            if (manifest.CannotVerifyPasskey(steamId))
+                throw new InvalidOperationException("SDA cannot verify your encryption password because the account files listed in maFiles\\manifest.json are missing. Restore them first. No account was changed.");
+            var prompt = manifest.Encrypted && otherAccounts ? "Enter your current SDA encryption password." :
                 "Choose an encryption password for SDA and its recovery backup. Save it securely.";
-            if (recovering && !manifest.Entries.Any(e => e.SteamID != recoveringAccount.Session.SteamID))
+            if (recovering && !otherAccounts)
                 prompt = "Enter your current SDA encryption password. If it cannot be recovered, choose a new password for this restored account. Save it securely.";
             using var input = new InputForm(prompt, true);
             input.ShowDialog(this);
             if (input.Canceled || string.IsNullOrWhiteSpace(input.txtBox.Text)) return null;
             var password = input.txtBox.Text;
-            if (manifest.Encrypted && !recovering)
+            if (manifest.Encrypted && otherAccounts && !recovering)
             {
                 if (!manifest.VerifyPasskey(password)) throw new InvalidOperationException("Incorrect SDA encryption password.");
             }
@@ -113,9 +116,9 @@ namespace Steam_Desktop_Authenticator
                 login.ShowDialog(this);
                 if (login.Session == null) return;
                 var manifest = Manifest.GetManifest();
-                if (manifest.Entries.Any(e => e.SteamID == login.Session.SteamID))
+                if (manifest.Entries.Any(e => e.SteamID == login.Session.SteamID && manifest.HasAccountFile(e)))
                     throw new InvalidOperationException("This account already exists in SDA. No transfer was started.");
-                var passphrase = RequestPassphrase(manifest);
+                var passphrase = RequestPassphrase(manifest, login.Session.SteamID);
                 if (passphrase == null) return;
                 var directory = Path.Combine(Manifest.GetExecutableDir(), "maFiles");
                 backup = new TransferBackup(directory, login.Session, passphrase);
@@ -219,7 +222,7 @@ namespace Steam_Desktop_Authenticator
                 var account = AuthenticatorTransfer.ReadAccount(backup.Reply, backup.Session);
                 var directory = Path.Combine(Manifest.GetExecutableDir(), "maFiles");
                 var manifest = recoveryOnly ? Manifest.LoadForRecovery(directory) : Manifest.GetManifest();
-                var passphrase = RequestPassphrase(manifest, account);
+                var passphrase = RequestPassphrase(manifest, account.Session.SteamID, recovering: true);
                 if (passphrase == null) return;
                 if (TransferBackup.ValidateRecovery(directory, manifest, account, passphrase) &&
                     MessageBox.Show(this,

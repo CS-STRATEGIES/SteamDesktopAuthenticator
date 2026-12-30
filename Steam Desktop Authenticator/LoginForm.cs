@@ -138,6 +138,15 @@ namespace Steam_Desktop_Authenticator
                 return;
             }
 
+            // Verifier avant toute demande a Steam : sans fichier present, le mot de
+            // passe des comptes encore references ne pourrait pas etre controle.
+            if (Manifest.GetManifest().CannotVerifyPasskey())
+            {
+                MessageBox.Show("SDA cannot verify your encryption passkey because the account files listed in maFiles\\manifest.json are missing. Restore them before adding an account.\n\nIf they are permanently lost, close SDA and move the whole maFiles folder elsewhere to start again. No authenticator was added.", "Steam Login", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                this.Close();
+                return;
+            }
+
             // Begin linking mobile authenticator
             AuthenticatorLinker linker = new AuthenticatorLinker(sessionData);
 
@@ -202,7 +211,7 @@ namespace Steam_Desktop_Authenticator
             //Save the file immediately; losing this would be bad.
             if (!manifest.SaveAccount(linker.LinkedAccount, passKey != null, passKey))
             {
-                manifest.RemoveAccount(linker.LinkedAccount);
+                // SaveAccount a refuse la transaction. Conserver toute entree anterieure.
                 MessageBox.Show("Unable to save mobile authenticator file. The mobile authenticator has not been linked.");
                 this.Close();
                 return;

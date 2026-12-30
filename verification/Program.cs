@@ -79,13 +79,16 @@ internal static class OfflineChecks
         Equal(DesignerSerializationVisibility.Hidden,
             ((DesignerSerializationVisibilityAttribute)TypeDescriptor.GetProperties(popup)["Account"].Attributes[typeof(DesignerSerializationVisibilityAttribute)]).Visibility,
             "Secrets exclus de la serialisation du designer");
+        checks += ImportChecks.Run();
         var steam = new SteamClient();
         Equal(false, steam.IsConnected, "Initialisation SteamKit sans connexion");
         checks += TransferChecks.Run();
         checks += ManifestChecks.Run();
+        checks += MissingAccountChecks.Run();
         checks += RecoveryChecks.Run();
         checks += StorageWriteChecks.Run();
         checks += EncryptionUiChecks.Run();
+        checks += DeactivationChecks.Run();
         Console.WriteLine($"{checks} verifications hors ligne reussies.");
     }
 
